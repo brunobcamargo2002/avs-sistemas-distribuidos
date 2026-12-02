@@ -1,11 +1,19 @@
 using orders.Endpoints;
+using orders.GraphQL;
 using orders.Services;
 using RabbitMQ.Client;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls(Environment.GetEnvironmentVariable("GATEWAY_URLS") ?? "http://localhost:5080");
-builder.Services.AddHttpClient("stock", client =>
-    client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("STOCK_SERVICE_URL") ?? "http://localhost:5081"));
+builder.Services.AddHttpClient<StockCatalogClient>(client =>
+{
+    client.BaseAddress = new Uri(Environment.GetEnvironmentVariable("STOCK_SERVICE_URL") ?? "http://localhost:5081");
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
+
+builder.Services
+    .AddGraphQLServer()
+    .AddQueryType<GatewayQuery>();
 
 // O front tem servidor próprio, então toda chamada do navegador é cross-origin.
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
@@ -28,6 +36,7 @@ var app = builder.Build();
 
 app.UseCors();
 
+app.MapGraphQL("/graphql");
 app.MapProductEndpoints();
 app.MapOrderEndpoints(orderService, notifier);
 app.MapPromotionInterestEndpoints(orderService);
